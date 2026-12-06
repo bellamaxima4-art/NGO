@@ -1789,9 +1789,6 @@ function App() {
                 <div><strong>{teamMembers.filter((member:any)=>!member.online).length}</strong><span>Offline</span></div>
               </div>
               <div className="team-access-grid">
-                {(['owner','admin'].includes(currentRole)) && (
-
-                )}
                 <section className="panel team-members-panel">
                   <div className="panel-heading"><div><h2>Foundation team directory</h2><p>{teamMembers.length} people with workspace access</p></div><span className="panel-chip">TEAM DIRECTORY</span></div>
                   <div className="team-member-list">
