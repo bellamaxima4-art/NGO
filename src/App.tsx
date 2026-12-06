@@ -898,8 +898,8 @@ function App() {
       <div className="brand-mark large"><HeartHandshake size={34} /></div>
       <span className="eyebrow">TIMI PRECIOUS FOUNDATION HUB</span>
       <h1>{authView === 'register' ? 'Create your team account' : 'Welcome back'}</h1>
-      <p>{authView === 'register' ? 'Register with your invited email address to join the foundation workspace.' : 'Sign in securely to access beneficiary records, distributions and reports.'}</p>
-      <div className="auth-assurance"><ShieldCheck size={18}/><span>Protected workspace · Access by invitation only</span></div>
+      <p>{authView === 'register' ? 'Create an account to join the foundation workspace.' : 'Sign in securely to access beneficiary records, distributions and reports.'}</p>
+      <div className="auth-assurance"><ShieldCheck size={18}/><span>Protected workspace · Secure account access</span></div>
       {pendingInviteEmail && <div className="auth-assurance invite-recipient-callout"><Mail size={18}/><span>This invitation was sent to <strong>{pendingInviteEmail}</strong>. Sign in with this exact email address to activate access.</span></div>}
       {authError && <div className="error-banner">{authError}</div>}
       <button type="button" className="google-auth-btn" onClick={beginGoogleSignIn} disabled={googleAuthLoading}>
@@ -914,7 +914,7 @@ function App() {
         <button className="primary-btn auth-submit" type="submit">{authView === 'register' ? 'Create account' : 'Sign in securely'} <ArrowUpRight size={17}/></button>
       </form>
       <p className="auth-switch">{authView === 'register' ? 'Already registered?' : 'New team member?'} <button onClick={() => { const next = authView === 'register' ? 'login' : 'register'; setAuthView(next); window.location.hash = '#' + next; setAuthError(''); }}>{authView === 'register' ? 'Sign in' : 'Register'}</button></p>
-      <small className="auth-footnote">You can sign in or register with Google. New Google accounts are created automatically; workspace access still requires an invitation or the initial owner setup.</small>
+      <small className="auth-footnote">You can register with email or Google. New accounts are automatically assigned Staff access; only the Owner can promote team members.</small>
     </div></div>
   );
   if (authUser && pendingInviteCode) return (
@@ -957,7 +957,7 @@ function App() {
     <div className="auth-screen"><div className="auth-card">
       <div className="brand-mark large"><ShieldCheck size={32}/></div><span className="eyebrow">ACCESS PENDING</span>
       <h1>Your account is not yet on the team</h1><p>You are signed in as <strong>{authUser.email}</strong>, but this email does not have an active foundation role.</p>
-      <div className="auth-assurance"><Mail size={18}/><span>If this is the first account for a new workspace, you can claim Owner access directly. After the workspace is claimed, new team members must be invited by an Owner or Administrator.</span></div>
+      <div className="auth-assurance"><Mail size={18}/><span>Your account is not yet assigned a workspace role. Please sign out and sign in again, or contact the foundation Owner.</span></div>
       <button className="primary-btn auth-submit" onClick={claimWorkspaceOwner}>Claim workspace owner access</button>
       {authError && <div className="error-banner">{authError}</div>}
       <button className="outline-btn auth-submit" onClick={signOut}>Sign out</button>
@@ -1857,16 +1857,7 @@ function App() {
               </div>
               <div className="team-access-grid">
                 {(['owner','admin'].includes(currentRole)) && (
-                  <section className="panel team-invite-panel">
-                    <div className="panel-heading"><div><h2>Invite a team member</h2><p>Send a secure invitation to a new colleague.</p></div><span className="soft-icon"><UserRoundPlus size={19}/></span></div>
-                    <form onSubmit={inviteTeamMember} className="team-invite-form">
-                      <label className="field"><span>Email address</span><input type="email" required value={inviteEmail} onChange={e=>setInviteEmail(e.target.value)} placeholder="name@example.com"/></label>
-                      <label className="field"><span>Position / access level</span><select value={inviteRole} onChange={e=>setInviteRole(e.target.value)}><option value="staff">Staff</option>{currentRole === 'owner' && <option value="admin">Administrator</option>}</select></label>
-                      <button className="primary-btn" disabled={teamBusy || !inviteEmail.trim()}>{teamBusy ? 'Sending invitation…' : 'Send invitation'} <ArrowUpRight size={16}/></button>
-                    </form>
-                    {inviteMessage && <div className="report-note team-message">{inviteMessage}</div>}
-                    <p className="team-help">New team members must use the invited email address and accept the invitation before access is activated.</p>
-                  </section>
+
                 )}
                 <section className="panel team-members-panel">
                   <div className="panel-heading"><div><h2>Foundation team directory</h2><p>{teamMembers.length} people with workspace access</p></div><span className="panel-chip">TEAM DIRECTORY</span></div>
