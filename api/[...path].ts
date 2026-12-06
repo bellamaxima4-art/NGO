@@ -7,7 +7,6 @@ const sb = (token?:string) => createClient(URL,KEY,{auth:{persistSession:false},
 const send=(res:VercelResponse,status:number,data:any)=>res.status(status).json(data);
 const fail=(res:VercelResponse,status:number,message:string)=>send(res,status,{error:message});
 const asCamel=(x:any)=>x?({...x, userId:x.user_id,fullName:x.full_name,createdAt:x.created_at,updatedAt:x.updated_at,lastSeenAt:x.last_seen_at,entityType:x.entity_type,entityId:x.entity_id,before:x.before_data,after:x.after_data,requesterId:x.requester_id,requesterName:x.requester_name,requesterEmail:x.requester_email,reviewedAt:x.reviewed_at,reviewedById:x.reviewed_by_id,reviewedByName:x.reviewed_by_name,reviewedByEmail:x.reviewed_by_email,approvedAt:x.status==='approved'?x.reviewed_at:undefined,approvedByName:x.status==='approved'?x.reviewed_by_name:undefined,approvedByEmail:x.status==='approved'?x.reviewed_by_email:undefined,rejectedAt:x.status==='rejected'?x.reviewed_at:undefined,rejectedByName:x.status==='rejected'?x.reviewed_by_name:undefined,rejectedByEmail:x.status==='rejected'?x.reviewed_by_email:undefined}):x;
-const clean=(obj:any)=>{const x={...obj};for(const k of ['id','createdAt','updatedAt','userId','lastSeenAt'])delete x[k];return x;};
 const needNames=['Healthcare','Food supplies','Clothing','Shelter / Housing','Companionship / Visitation','Financial assistance','Mobility aids','Hygiene items'];
 async function main(req:VercelRequest,res:VercelResponse){
  const token=String(req.headers.authorization||'').replace(/^Bearer\s+/i,'');
@@ -32,7 +31,7 @@ async function main(req:VercelRequest,res:VercelResponse){
  const table=(type:string)=>type==='beneficiary'?'beneficiaries_office_workspace':'distributions_office_workspace';
  const getRows=async(t:string)=>{const {data,error}=await client.from(t).select('*').order('created_at',{ascending:false}).limit(2000);if(error)throw error;return (data||[]).map((r:any)=>({...r.data,id:r.id,createdAt:r.created_at,updatedAt:r.updated_at}));};
  if(path==='/data'&&method==='GET'){
-  try{const [b,d]=await Promise.all([getRows(table('beneficiary')),getRows(table('distribution'))]);const paths=b.map((x:any)=>x.photoPath).filter(Boolean);let photos:any={};if(paths.length){const {data}=await client.storage.from('beneficiary-photos').createSignedUrls(paths,3600);for(const f of data||[])photos[f.path]=f.signedUrl;}return send(res,200,{beneficiaries:b,distributions:d,beneficiaryPhotos:photos,beneficiaryNextToken:null,distributionNextToken:null});}catch(e:any){return fail(res,500,e.message);}
+  try{const [b,d]=await Promise.all([getRows(table('beneficiary')),getRows(table('distribution'))]);const paths=b.map((x:any)=>x.photoPath).filter(Boolean);let photos:any={};if(paths.length){const {data}=await client.storage.from('beneficiary-photos').createSignedUrls(paths,3600);for(const f of data||[])if(f.path)photos[f.path]=f.signedUrl;}return send(res,200,{beneficiaries:b,distributions:d,beneficiaryPhotos:photos,beneficiaryNextToken:null,distributionNextToken:null});}catch(e:any){return fail(res,500,e.message);}
  }
  if(path==='/team'&&method==='GET'){
   const {data,error}=await client.from('foundation_team_members').select('*').order('created_at');
@@ -101,7 +100,7 @@ async function main(req:VercelRequest,res:VercelResponse){
    const mime=body.contentType||'image/jpeg',match=String(body.data||'').match(/^data:([^;]+);base64,(.+)$/);if(!match||!['image/jpeg','image/png','image/webp'].includes(mime))return fail(res,400,'Upload a JPG, PNG or WebP image.');
    const ext=mime==='image/png'?'png':mime==='image/webp'?'webp':'jpg',filePath=(role==='staff'?'pending/':'')+id+'-'+Date.now()+'.'+ext,bytes=Buffer.from(match[2],'base64');
    const {error}=await client.storage.from('beneficiary-photos').upload(filePath,bytes,{contentType:mime,upsert:false});if(error)return fail(res,500,error.message);
-   if(role==='staff'){const {data:r,error:e}=await client.from('foundation_change_requests').insert({entity_type:'beneficiary',entity_id:id,action:'photo',after_data:{photoPath:filePath},requester_id:user.id,requester_name:me.name,requester_email:user.email}).select('id').single();return e?fail(res,500,e.message):send(res,202,{pendingApproval:true,requestId:r.id});}
+   if(role==='staff'){const {data:request,error:e}=await client.from('foundation_change_requests').insert({entity_type:'beneficiary',entity_id:id,action:'photo',after_data:{photoPath:filePath},requester_id:user.id,requester_name:me.name,requester_email:user.email}).select('id').single();return e?fail(res,500,e.message):send(res,202,{pendingApproval:true,requestId:request.id});}
    const {data:r,error:e}=await client.from(t).update({data:{...((await client.from(t).select('data').eq('id',id).single()).data?.data||{}),photoPath:filePath}}).eq('id',id).select('id').single();if(e)return fail(res,500,e.message);const {data:signed}=await client.storage.from('beneficiary-photos').createSignedUrl(filePath,3600);return send(res,200,{photoPath:filePath,photoUrl:signed?.signedUrl});
   }
  }
