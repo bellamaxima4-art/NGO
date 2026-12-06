@@ -1,0 +1,122 @@
+import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { createClient } from '@supabase/supabase-js';
+
+const URL = process.env.SUPABASE_URL!;
+const KEY = process.env.SUPABASE_ANON_KEY!;
+const sb = (token?:string) => createClient(URL,KEY,{auth:{persistSession:false},global:{headers:token?{Authorization:'Bearer '+token}:{}}});
+const send=(res:VercelResponse,status:number,data:any)=>res.status(status).json(data);
+const fail=(res:VercelResponse,status:number,message:string)=>send(res,status,{error:message});
+const asCamel=(x:any)=>x?({...x, userId:x.user_id,fullName:x.full_name,createdAt:x.created_at,updatedAt:x.updated_at,lastSeenAt:x.last_seen_at,entityType:x.entity_type,entityId:x.entity_id,before:x.before_data,after:x.after_data,requesterId:x.requester_id,requesterName:x.requester_name,requesterEmail:x.requester_email,reviewedAt:x.reviewed_at,reviewedById:x.reviewed_by_id,reviewedByName:x.reviewed_by_name,reviewedByEmail:x.reviewed_by_email,approvedAt:x.status==='approved'?x.reviewed_at:undefined,approvedByName:x.status==='approved'?x.reviewed_by_name:undefined,approvedByEmail:x.status==='approved'?x.reviewed_by_email:undefined,rejectedAt:x.status==='rejected'?x.reviewed_at:undefined,rejectedByName:x.status==='rejected'?x.reviewed_by_name:undefined,rejectedByEmail:x.status==='rejected'?x.reviewed_by_email:undefined}):x;
+const clean=(obj:any)=>{const x={...obj};for(const k of ['id','createdAt','updatedAt','userId','lastSeenAt'])delete x[k];return x;};
+const needNames=['Healthcare','Food supplies','Clothing','Shelter / Housing','Companionship / Visitation','Financial assistance','Mobility aids','Hygiene items'];
+async function main(req:VercelRequest,res:VercelResponse){
+ const token=String(req.headers.authorization||'').replace(/^Bearer\s+/i,'');
+ if(!token)return fail(res,401,'Please sign in to continue.');
+ const client=sb(token);
+ const {data:{user},error:authErr}=await client.auth.getUser();
+ if(authErr||!user)return fail(res,401,'Your session has expired. Please sign in again.');
+ const {data:member}=await client.from('foundation_team_members').select('*').eq('user_id',user.id).maybeSingle();
+ const role=member?.role||null;
+ const path='/'+(Array.isArray(req.query.path)?req.query.path.join('/') : String(req.query.path||''));
+ const method=req.method||'GET'; const body=(req.body||{}) as any;
+ const admin=['owner','admin'].includes(role||'');
+ const staff=['owner','admin','staff'].includes(role||'');
+ const me={userId:user.id,email:user.email,name:user.user_metadata?.full_name||user.user_metadata?.name||user.email};
+ if(path==='/setup/claim'&&method==='POST'){
+  const {data,error}=await client.rpc('claim_initial_owner',{p_code:String(body.code||'')});
+  if(error)return fail(res,400,error.message);
+  return send(res,200,{claimed:data});
+ }
+ if(path==='/me'&&method==='GET')return send(res,200,{...me,role});
+ if(!staff)return fail(res,403,'Your account does not have an active foundation team role.');
+ const table=(type:string)=>type==='beneficiary'?'beneficiaries_office_workspace':'distributions_office_workspace';
+ const getRows=async(t:string)=>{const {data,error}=await client.from(t).select('*').order('created_at',{ascending:false}).limit(2000);if(error)throw error;return (data||[]).map((r:any)=>({...r.data,id:r.id,createdAt:r.created_at,updatedAt:r.updated_at}));};
+ if(path==='/data'&&method==='GET'){
+  try{const [b,d]=await Promise.all([getRows(table('beneficiary')),getRows(table('distribution'))]);const paths=b.map((x:any)=>x.photoPath).filter(Boolean);let photos:any={};if(paths.length){const {data}=await client.storage.from('beneficiary-photos').createSignedUrls(paths,3600);for(const f of data||[])photos[f.path]=f.signedUrl;}return send(res,200,{beneficiaries:b,distributions:d,beneficiaryPhotos:photos,beneficiaryNextToken:null,distributionNextToken:null});}catch(e:any){return fail(res,500,e.message);}
+ }
+ if(path==='/team'&&method==='GET'){
+  const {data,error}=await client.from('foundation_team_members').select('*').order('created_at');
+  if(error)return fail(res,500,error.message);
+  const {data:presence}=await client.from('foundation_team_presence').select('*');
+  const now=Date.now();
+  return send(res,200,{members:(data||[]).map((m:any)=>{const p=(presence||[]).find((x:any)=>x.user_id===m.user_id);return {userId:m.user_id,email:m.email,name:m.full_name,role:m.role,lastSeenAt:p?.last_seen_at||null,online:!!p&&now-new Date(p.last_seen_at).getTime()<120000};})});
+ }
+ if(path==='/team/presence'&&method==='POST'){const {error}=await client.from('foundation_team_presence').upsert({user_id:user.id,last_seen_at:new Date().toISOString()});return error?fail(res,500,error.message):send(res,200,{online:true});}
+ if(path==='/team/invite'&&method==='POST'){
+  if(!admin)return fail(res,403,'Administrator access is required.');
+  const email=String(body.email||'').trim().toLowerCase(),inviteRole=String(body.role||'staff');
+  if(!email.includes('@')||!['staff','admin'].includes(inviteRole)||(inviteRole==='admin'&&role!=='owner'))return fail(res,400,'Choose a valid email and role.');
+  const {data,error}=await client.from('foundation_team_invites').insert({email,role:inviteRole,invited_by:user.id}).select('*').single();
+  if(error)return fail(res,500,error.message);
+  return send(res,201,{email,emailed:false,joinUrl:locationUrl(req)+'/?invite='+data.code,code:data.code});
+ }
+ const inviteMatch=path.match(/^\/team\/invites\/([^/]+)$/);
+ if(inviteMatch&&method==='GET'){const {data,error}=await client.from('foundation_team_invites').select('*').eq('code',inviteMatch[1]).is('accepted_at',null).maybeSingle();if(error||!data)return fail(res,404,'Invitation not found or already used.');return send(res,200,{email:data.email,role:data.role});}
+ if(path==='/team/join'&&method==='POST'){
+  const {data:inv,error}=await client.from('foundation_team_invites').select('*').eq('code',String(body.code||'')).is('accepted_at',null).maybeSingle();
+  if(error||!inv)return fail(res,404,'Invitation not found or already used.');
+  if(String(user.email||'').toLowerCase()!==inv.email.toLowerCase())return fail(res,403,'invite_not_allowed');
+  const {error:up}=await client.from('foundation_team_members').upsert({user_id:user.id,email:user.email,full_name:me.name,role:inv.role});
+  if(up)return fail(res,500,up.message);
+  await client.from('foundation_team_invites').update({accepted_at:new Date().toISOString(),accepted_by:user.id}).eq('id',inv.id);
+  return send(res,200,{joined:true,role:inv.role});
+ }
+ const teamMatch=path.match(/^\/team\/([^/]+)$/);
+ if(teamMatch&&method==='PUT'){if(!admin)return fail(res,403,'Administrator access is required.');const nextRole=body.role;if(!['staff','admin'].includes(nextRole)||(nextRole==='admin'&&role!=='owner'))return fail(res,400,'Invalid role.');const {data,error}=await client.from('foundation_team_members').update({role:nextRole,updated_at:new Date().toISOString()}).eq('user_id',teamMatch[1]).select('*').maybeSingle();return error?fail(res,500,error.message):send(res,200,{userId:data?.user_id,role:data?.role});}
+ if(teamMatch&&method==='DELETE'){if(!admin)return fail(res,403,'Administrator access is required.');if(teamMatch[1]===user.id)return fail(res,400,'You cannot remove your own access.');const {error}=await client.from('foundation_team_members').delete().eq('user_id',teamMatch[1]).neq('role','owner');return error?fail(res,500,error.message):send(res,200,{deleted:true});}
+ if(path==='/approvals'&&method==='GET'){if(!admin)return fail(res,403,'Administrator access is required.');const {data,error}=await client.from('foundation_change_requests').select('*').order('created_at',{ascending:false}).limit(300);return error?fail(res,500,error.message):send(res,200,{requests:(data||[]).map(asCamel)});}
+ const decision=path.match(/^\/approvals\/([^/]+)\/decision$/);
+ if(decision&&method==='POST'){
+  if(!admin)return fail(res,403,'Administrator access is required.');
+  if(!['approve','reject'].includes(body.decision))return fail(res,400,'Choose approve or reject.');
+  const {data:r,error}=await client.from('foundation_change_requests').select('*').eq('id',decision[1]).eq('status','pending').maybeSingle();
+  if(error||!r)return fail(res,409,'This request was already reviewed or no longer exists.');
+  if(body.decision==='approve'){
+   if(r.action==='delete'){const {error:e}=await client.from(table(r.entity_type)).delete().eq('id',r.entity_id);if(e)return fail(res,500,e.message);}
+   else {const update=r.action==='photo'?{photoPath:r.after_data?.photoPath}:r.after_data;const {error:e}=await client.from(table(r.entity_type)).update({data:update,updated_at:new Date().toISOString()}).eq('id',r.entity_id);if(e)return fail(res,500,e.message);}
+  }
+  const {data:reviewed,error:e}=await client.from('foundation_change_requests').update({status:body.decision==='approve'?'approved':'rejected',reviewed_at:new Date().toISOString(),reviewed_by_id:user.id,reviewed_by_name:me.name,reviewed_by_email:user.email,approver_role:role}).eq('id',r.id).eq('status','pending').select('*').maybeSingle();
+  if(e||!reviewed)return fail(res,409,'Another administrator processed this request first.');
+  return send(res,200,asCamel(reviewed));
+ }
+ const recordMatch=path.match(/^\/(beneficiaries|distributions)(?:\/([^/]+)(?:\/photo)?)?$/);
+ if(recordMatch){
+  const type=recordMatch[1]==='beneficiaries'?'beneficiary':'distribution',t=table(type),id=recordMatch[2];
+  if(method==='POST'&&!id){
+   const data={...body,createdAt:new Date().toISOString()};if(type==='beneficiary'&&!String(data.fullName||'').trim())return fail(res,400,'Beneficiary full name is required.');
+   const {data:r,error}=await client.from(t).insert({data}).select('*').single();return error?fail(res,500,error.message):send(res,201,{...data,id:r.id});
+  }
+  if(id&&method==='PUT'){
+   if(type==='beneficiary'&&!String(body.fullName||'').trim())return fail(res,400,'Beneficiary full name is required.');
+   if(type==='distribution'&&(!body.beneficiaryId||!body.item||!body.quantity))return fail(res,400,'Beneficiary, item and quantity are required.');
+   if(role==='staff'){const {data:existing}=await client.from(t).select('*').eq('id',id).maybeSingle();if(!existing)return fail(res,404,'Record not found.');const {data:r,error}=await client.from('foundation_change_requests').insert({entity_type:type,entity_id:id,action:'update',before_data:existing.data,after_data:body,requester_id:user.id,requester_name:me.name,requester_email:user.email}).select('id').single();return error?fail(res,500,error.message):send(res,202,{id,pendingApproval:true,requestId:r.id});}
+   const {data:r,error}=await client.from(t).update({data:body,updated_at:new Date().toISOString()}).eq('id',id).select('*').maybeSingle();return error?fail(res,500,error.message):r?send(res,200,{...body,id}):fail(res,404,'Record not found.');
+  }
+  if(id&&method==='DELETE'){
+   const {data:existing}=await client.from(t).select('*').eq('id',id).maybeSingle();if(!existing)return fail(res,404,'Record not found.');
+   if(role==='staff'){const {data:r,error}=await client.from('foundation_change_requests').insert({entity_type:type,entity_id:id,action:'delete',before_data:existing.data,requester_id:user.id,requester_name:me.name,requester_email:user.email}).select('id').single();return error?fail(res,500,error.message):send(res,202,{pendingApproval:true,requestId:r.id});}
+   const {error}=await client.from(t).delete().eq('id',id);return error?fail(res,500,error.message):send(res,200,{deleted:true,id});
+  }
+  if(id&&path.endsWith('/photo')&&method==='POST'&&type==='beneficiary'){
+   const mime=body.contentType||'image/jpeg',match=String(body.data||'').match(/^data:([^;]+);base64,(.+)$/);if(!match||!['image/jpeg','image/png','image/webp'].includes(mime))return fail(res,400,'Upload a JPG, PNG or WebP image.');
+   const ext=mime==='image/png'?'png':mime==='image/webp'?'webp':'jpg',filePath=(role==='staff'?'pending/':'')+id+'-'+Date.now()+'.'+ext,bytes=Buffer.from(match[2],'base64');
+   const {error}=await client.storage.from('beneficiary-photos').upload(filePath,bytes,{contentType:mime,upsert:false});if(error)return fail(res,500,error.message);
+   if(role==='staff'){const {data:r,error:e}=await client.from('foundation_change_requests').insert({entity_type:'beneficiary',entity_id:id,action:'photo',after_data:{photoPath:filePath},requester_id:user.id,requester_name:me.name,requester_email:user.email}).select('id').single();return e?fail(res,500,e.message):send(res,202,{pendingApproval:true,requestId:r.id});}
+   const {data:r,error:e}=await client.from(t).update({data:{...((await client.from(t).select('data').eq('id',id).single()).data?.data||{}),photoPath:filePath}}).eq('id',id).select('id').single();if(e)return fail(res,500,e.message);const {data:signed}=await client.storage.from('beneficiary-photos').createSignedUrl(filePath,3600);return send(res,200,{photoPath:filePath,photoUrl:signed?.signedUrl});
+  }
+ }
+ if(path==='/reports/summary'&&method==='GET'){
+  const [b,d]=await Promise.all([getRows(table('beneficiary')),getRows(table('distribution'))]);const year=new Date().getFullYear();
+  const monthly=Array.from({length:12},(_,i)=>({month:['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][i],count:d.filter((x:any)=>{const dt=new Date(x.date);return !isNaN(dt.getTime())&&dt.getFullYear()===year&&dt.getMonth()===i;}).length}));
+  return send(res,200,{generatedAt:new Date().toISOString(),year,totalBeneficiaries:b.length,totalDistributions:d.length,female:b.filter((x:any)=>x.gender==='Female').length,male:b.filter((x:any)=>x.gender==='Male').length,otherGender:b.filter((x:any)=>x.gender&& !['Male','Female'].includes(x.gender)).length,livingAlone:b.filter((x:any)=>x.livingAlone==='Yes').length,settled:b.filter((x:any)=>x.paymentStatus==='Settled').length,pending:b.filter((x:any)=>(x.paymentStatus||'Pending')==='Pending').length,monthly,needs:needNames.map(name=>({name,count:b.filter((x:any)=>Array.isArray(x.needs)&&x.needs.includes(name)).length})).sort((a,b)=>b.count-a.count),priority:['High','Medium','Low'].map(name=>({name,count:d.filter((x:any)=>x.priority===name).length}))});
+ }
+ if(path==='/reports/email'&&method==='POST')return fail(res,501,'Report email delivery is not configured yet. Connect an email provider before sending reports.');
+ if(path==='/demo-seed'&&method==='POST'){
+  if(!admin)return fail(res,403,'Administrator access is required.');
+  const {count}=await client.from(table('beneficiary')).select('*',{count:'exact',head:true});if(count)return fail(res,409,'Demo data can only be loaded into an empty workspace.');
+  return fail(res,501,'Demo seed import is being prepared.');
+ }
+ return fail(res,404,'API route not found.');
+}
+function locationUrl(req:VercelRequest){const proto=req.headers['x-forwarded-proto']||'https';const host=req.headers['x-forwarded-host']||req.headers.host;return String(proto)+'://'+String(host);}
+export default async function handler(req:VercelRequest,res:VercelResponse){try{return await main(req,res);}catch(e:any){console.error('Foundation API error',e);return fail(res,500,'A server error occurred. Please try again.');}}
