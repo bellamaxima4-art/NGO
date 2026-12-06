@@ -22,7 +22,7 @@ async function main(req:VercelRequest,res:VercelResponse){
  const staff=['owner','admin','staff'].includes(role||'');
  const me={userId:user.id,email:user.email,name:user.user_metadata?.full_name||user.user_metadata?.name||user.email};
  if(path==='/setup/claim'&&method==='POST'){
-  const {data,error}=await client.rpc('claim_initial_owner',{p_code:String(body.code||'')});
+  const {data,error}=await client.rpc('claim_initial_owner');
   if(error)return fail(res,400,error.message);
   return send(res,200,{claimed:data});
  }
