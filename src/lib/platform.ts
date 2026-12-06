@@ -27,6 +27,7 @@ export const api = {
 };
 export const auth = {
  getUser: async()=>{ const {data,error}=await supabase.auth.getUser(); if(error) throw error; return data.user ? {userId:data.user.id,email:data.user.email,name:data.user.user_metadata?.full_name || data.user.user_metadata?.name || data.user.email} : null; },
+ signInWithGoogle: async(redirectTo:string)=>{const {error}=await supabase.auth.signInWithOAuth({provider:'google',options:{redirectTo}});if(error)throw error;},
  signInWithPassword: async(email:string,password:string)=>{const {data,error}=await supabase.auth.signInWithPassword({email,password});if(error)throw error;return data;},
  signUp: async(email:string,password:string,name:string)=>{const {data,error}=await supabase.auth.signUp({email,password,options:{data:{full_name:name}}});if(error)throw error;return data;},
  signOut: async()=>{const {error}=await supabase.auth.signOut();if(error)throw error;}
