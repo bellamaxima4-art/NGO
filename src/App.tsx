@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { api, auth, invitesClient } from '@appdeploy/client';
+import { api, auth, invitesClient } from './lib/platform';
 import {
   Activity,
   ArrowDownRight,
