@@ -101,7 +101,7 @@ async function main(req:VercelRequest,res:VercelResponse){
    const ext=mime==='image/png'?'png':mime==='image/webp'?'webp':'jpg',filePath=(role==='staff'?'pending/':'')+id+'-'+Date.now()+'.'+ext,bytes=Buffer.from(match[2],'base64');
    const {error}=await client.storage.from('beneficiary-photos').upload(filePath,bytes,{contentType:mime,upsert:false});if(error)return fail(res,500,error.message);
    if(role==='staff'){const {data:request,error:e}=await client.from('foundation_change_requests').insert({entity_type:'beneficiary',entity_id:id,action:'photo',after_data:{photoPath:filePath},requester_id:user.id,requester_name:me.name,requester_email:user.email}).select('id').single();return e?fail(res,500,e.message):send(res,202,{pendingApproval:true,requestId:request.id});}
-   const {data:r,error:e}=await client.from(t).update({data:{...((await client.from(t).select('data').eq('id',id).single()).data?.data||{}),photoPath:filePath}}).eq('id',id).select('id').single();if(e)return fail(res,500,e.message);const {data:signed}=await client.storage.from('beneficiary-photos').createSignedUrl(filePath,3600);return send(res,200,{photoPath:filePath,photoUrl:signed?.signedUrl});
+   const {error:e}=await client.from(t).update({data:{...((await client.from(t).select('data').eq('id',id).single()).data?.data||{}),photoPath:filePath}}).eq('id',id).select('id').single();if(e)return fail(res,500,e.message);const {data:signed}=await client.storage.from('beneficiary-photos').createSignedUrl(filePath,3600);return send(res,200,{photoPath:filePath,photoUrl:signed?.signedUrl});
   }
  }
  if(path==='/reports/summary'&&method==='GET'){
