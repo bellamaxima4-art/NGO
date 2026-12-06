@@ -9,6 +9,17 @@ const fail=(res:VercelResponse,status:number,message:string)=>send(res,status,{e
 const asCamel=(x:any)=>x?({...x, userId:x.user_id,fullName:x.full_name,createdAt:x.created_at,updatedAt:x.updated_at,lastSeenAt:x.last_seen_at,entityType:x.entity_type,entityId:x.entity_id,before:x.before_data,after:x.after_data,requesterId:x.requester_id,requesterName:x.requester_name,requesterEmail:x.requester_email,reviewedAt:x.reviewed_at,reviewedById:x.reviewed_by_id,reviewedByName:x.reviewed_by_name,reviewedByEmail:x.reviewed_by_email,approvedAt:x.status==='approved'?x.reviewed_at:undefined,approvedByName:x.status==='approved'?x.reviewed_by_name:undefined,approvedByEmail:x.status==='approved'?x.reviewed_by_email:undefined,rejectedAt:x.status==='rejected'?x.reviewed_at:undefined,rejectedByName:x.status==='rejected'?x.reviewed_by_name:undefined,rejectedByEmail:x.status==='rejected'?x.reviewed_by_email:undefined}):x;
 const needNames=['Healthcare','Food supplies','Clothing','Shelter / Housing','Companionship / Visitation','Financial assistance','Mobility aids','Hygiene items'];
 async function main(req:VercelRequest,res:VercelResponse){
+ const queryPath=Array.isArray(req.query.path)?req.query.path.join('/'):String(req.query.path||'');
+ const requestPath=String(req.url||'/').split('?')[0];
+ const rawPath=queryPath||requestPath.replace(/^\/api(?=\/)/,'');
+ const normalizedPath=rawPath.replace(/^\/+|\/+$/g,'').replace(/^api\//,'');
+ const path='/'+normalizedPath;
+ const method=req.method||'GET';
+ if(path==='/public-dashboard' && method==='GET'){
+  const {data,error}=await sb().rpc('foundation_public_dashboard');
+  if(error)return fail(res,500,'Public dashboard data is temporarily unavailable.');
+  return send(res,200,data||{totalBeneficiaries:0,totalDistributions:0,distributionsThisMonth:0,totalNeedsIdentified:0,needs:[]});
+ }
  const token=String(req.headers.authorization||'').replace(/^Bearer\s+/i,'');
  if(!token)return fail(res,401,'Please sign in to continue.');
  const client=sb(token);
@@ -16,12 +27,7 @@ async function main(req:VercelRequest,res:VercelResponse){
  if(authErr||!user)return fail(res,401,'Your session has expired. Please sign in again.');
  let {data:member}=await client.from('foundation_team_members').select('*').eq('user_id',user.id).maybeSingle();
  let role=member?.role||null;
- const queryPath=Array.isArray(req.query.path)?req.query.path.join('/'):String(req.query.path||'');
- const requestPath=String(req.url||'/').split('?')[0];
- const rawPath=queryPath||requestPath.replace(/^\/api(?=\/)/,'');
- const normalizedPath=rawPath.replace(/^\/+|\/+$/g,'').replace(/^api\//,'');
- const path='/'+normalizedPath;
- const method=req.method||'GET'; const body=(req.body||{}) as any;
+ const body=(req.body||{}) as any;
  // Invitation-based onboarding is permanently disabled.
  if(path==='/team/invite' || path==='/team/join' || path.startsWith('/team/invites/')) return fail(res,410,'Invitation-based access is disabled. Sign in or register to join as Staff.');
  if(path==='/me' && !role) {
