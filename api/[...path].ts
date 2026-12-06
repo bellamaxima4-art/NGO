@@ -17,9 +17,9 @@ async function main(req:VercelRequest,res:VercelResponse){
  let {data:member}=await client.from('foundation_team_members').select('*').eq('user_id',user.id).maybeSingle();
  let role=member?.role||null;
  const queryPath=Array.isArray(req.query.path)?req.query.path.join('/'):String(req.query.path||'');
- const requestPath=new URL(req.url||'/',`https://${req.headers.host||'localhost'}`).pathname;
- const rawPath=queryPath||requestPath.replace(/^\\/api(?=\\/)/,'');
- const normalizedPath=rawPath.replace(/^\\/+|\\/+$/g,'').replace(/^api\\//,'');
+ const requestPath=String(req.url||'/').split('?')[0];
+ const rawPath=queryPath||requestPath.replace(/^\/api(?=\/)/,'');
+ const normalizedPath=rawPath.replace(/^\/+|\/+$/g,'').replace(/^api\//,'');
  const path='/'+normalizedPath;
  const method=req.method||'GET'; const body=(req.body||{}) as any;
  // Invitation-based onboarding is permanently disabled.
