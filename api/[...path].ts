@@ -28,7 +28,7 @@ async function main(req:VercelRequest,res:VercelResponse){
   return send(res,200,{claimed:data});
  }
  if(path==='/me'&&method==='GET')return send(res,200,{...me,role});
- if(!staff)return fail(res,403,'Your account does not have an active foundation team role.');
+ if(!staff && !(path.startsWith('/team/invites/') || path==='/team/join'))return fail(res,403,'Your account does not have an active foundation team role.');
  const table=(type:string)=>type==='beneficiary'?'beneficiaries_office_workspace':'distributions_office_workspace';
  const getRows=async(t:string)=>{const {data,error}=await client.from(t).select('*').order('created_at',{ascending:false}).limit(2000);if(error)throw error;return (data||[]).map((r:any)=>({...r.data,id:r.id,createdAt:r.created_at,updatedAt:r.updated_at}));};
  if(path==='/data'&&method==='GET'){
