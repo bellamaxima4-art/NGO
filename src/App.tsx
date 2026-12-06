@@ -378,15 +378,6 @@ function App() {
     }
   }
 
-  async function claimWorkspaceOwner() {
-    setAuthError('');
-    try {
-      await api.post('/api/setup/claim', {});
-      const me=await api.get('/api/me'); setCurrentRole(me.data?.role || null);
-      if(me.data?.role){setShowAccountProfile(true);await loadData();await loadTeam();}
-    } catch(e:any){setAuthError(e?.response?.data?.error || e?.message || 'Workspace setup failed.');}
-  }
-
   async function signOut() {
     sessionStorage.removeItem('foundation-profile-seen');
     await auth.signOut();
@@ -838,62 +829,29 @@ function App() {
     <div className="loading-screen"><div className="brand-mark"><HeartHandshake size={27} /></div><span>Preparing your secure foundation workspace…</span></div>
   );
   if (!authUser) return (
-    <div className="auth-screen"><div className="auth-card">
-      <div className="brand-mark large"><HeartHandshake size={34} /></div>
-      <span className="eyebrow">TIMI PRECIOUS FOUNDATION HUB</span>
-      <h1>{authView === 'register' ? 'Create your team account' : 'Welcome back'}</h1>
-      <p>{authView === 'register' ? 'Create an account to join the foundation workspace.' : 'Sign in securely to access beneficiary records, distributions and reports.'}</p>
-      <div className="auth-assurance"><ShieldCheck size={18}/><span>Protected workspace · Secure account access</span></div>
-      {pendingInviteEmail && <div className="auth-assurance invite-recipient-callout"><Mail size={18}/><span>This invitation was sent to <strong>{pendingInviteEmail}</strong>. Sign in with this exact email address to activate access.</span></div>}
-      {authError && <div className="error-banner">{authError}</div>}
-      <button type="button" className="google-auth-btn" onClick={beginGoogleSignIn} disabled={googleAuthLoading}>
-        <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.46 13.72 17.74 9.5 24 9.5Z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.76 7.18l7.73 6C44.42 37.9 46.98 31.8 46.98 24.55Z"/><path fill="#FBBC05" d="M10.53 28.59A14.4 14.4 0 0 1 9.75 24c0-1.59.27-3.13.76-4.59l-7.98-6.19A23.9 23.9 0 0 0 0 24c0 3.87.93 7.53 2.56 10.78l7.97-6.19Z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.9-5.8l-7.73-6c-2.14 1.44-4.88 2.3-8.17 2.3-6.26 0-11.54-4.22-13.46-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48Z"/></svg>
-        {googleAuthLoading ? 'Connecting to Google…' : 'Continue with Google'}
-      </button>
-      <div className="auth-divider"><span>OR CONTINUE WITH EMAIL</span></div>
-      <form onSubmit={beginSignIn} className="auth-form">
-        {authView === 'register' && <label className="field"><span>Full name</span><input required autoComplete="name" value={authFullName} onChange={e=>setAuthFullName(e.target.value)} placeholder="Your full name"/></label>}
-        <label className="field"><span>Email address</span><input type="email" required autoComplete="email" value={authEmail} onChange={e=>setAuthEmail(e.target.value)} placeholder="name@example.com"/></label>
-        <label className="field"><span>Password</span><input type="password" required minLength={8} autoComplete={authView==='register'?'new-password':'current-password'} value={authPassword} onChange={e=>setAuthPassword(e.target.value)} placeholder="At least 8 characters"/></label>
-        <button className="primary-btn auth-submit" type="submit">{authView === 'register' ? 'Create account' : 'Sign in securely'} <ArrowUpRight size={17}/></button>
-      </form>
-      <p className="auth-switch">{authView === 'register' ? 'Already registered?' : 'New team member?'} <button onClick={() => { const next = authView === 'register' ? 'login' : 'register'; setAuthView(next); window.location.hash = '#' + next; setAuthError(''); }}>{authView === 'register' ? 'Sign in' : 'Register'}</button></p>
-      <small className="auth-footnote">You can register with email or Google. New accounts are automatically assigned Staff access; only the Owner can promote team members.</small>
-    </div></div>
-  );
-  if (authUser && currentRole && showAccountProfile) return (
-    <div className="account-profile-screen">
-      <section className="account-profile-card">
-        <div className="account-profile-brand">
-          <div className="brand-mark"><HeartHandshake size={25} /></div>
-          <div><strong>TIMI PRECIOUS FOUNDATION HUB</strong><small>ADO EKITI · NIGERIA</small></div>
-        </div>
-        <div className="account-profile-heading">
-          <span className="eyebrow">YOUR ACCOUNT</span>
-          <h1>Welcome, {authUser.name || 'Foundation team member'}.</h1>
-          <p>Review your account details before entering the foundation workspace.</p>
-        </div>
-        <div className="account-profile-avatar">{(authUser.name || authUser.email || 'U').slice(0,1).toUpperCase()}</div>
-        <div className="account-profile-details">
-          <div className="account-profile-detail"><span>Full name</span><strong>{authUser.name || 'Not provided by sign-in provider'}</strong></div>
-          <div className="account-profile-detail"><span>Email address</span><strong>{authUser.email || 'Not available'}</strong></div>
-          <div className="account-profile-detail"><span>Workspace role</span><strong>{currentRole === 'owner' ? 'Workspace owner' : currentRole === 'admin' ? 'Administrator' : 'Team staff'}</strong></div>
-          <div className="account-profile-detail"><span>Access status</span><strong className="account-status"><ShieldCheck size={15}/> Active account</strong></div>
-        </div>
-        <div className="account-profile-note"><ShieldCheck size={18}/><span>Your access is managed by the foundation. Only your assigned role determines which records and administration tools you can use.</span></div>
-        <button className="primary-btn account-continue" onClick={() => { sessionStorage.setItem('foundation-profile-seen','1'); setShowAccountProfile(false); setPage('Overview'); window.location.hash = '#overview'; }}>Continue to workspace <ArrowUpRight size={17}/></button>
-        <button className="text-action account-signout" onClick={signOut}><LogOut size={15}/> Log out</button>
-      </section>
+    <div className="auth-screen">
+      <div className="auth-card">
+        <div className="brand-mark large"><HeartHandshake size={34} /></div>
+        <span className="eyebrow">TIMI PRECIOUS FOUNDATION HUB</span>
+        <h1>Welcome back</h1>
+        <p>Sign in with your Google account to continue to the foundation dashboard.</p>
+        {authError && <div className="error-banner">{authError}</div>}
+        <button type="button" className="google-auth-btn" onClick={beginGoogleSignIn} disabled={googleAuthLoading}>
+          <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.46 13.72 17.74 9.5 24 9.5Z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.76 7.18l7.73 6C44.42 37.9 46.98 31.8 46.98 24.55Z"/><path fill="#FBBC05" d="M10.53 28.59A14.4 14.4 0 0 1 9.75 24c0-1.59.27-3.13.76-4.59l-7.98-6.19A23.9 23.9 0 0 0 0 24c0 3.87.93 7.53 2.56 10.78l7.97-6.19Z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.9-5.8l-7.73-6c-2.14 1.44-4.88 2.3-8.17 2.3-6.26 0-11.54-4.22-13.46-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48Z"/></svg>
+          {googleAuthLoading ? 'Connecting to Google…' : 'Continue with Google'}
+        </button>
+        <div className="auth-assurance"><ShieldCheck size={18}/><span>Secure Google sign-in · Your assigned role controls access</span></div>
+      </div>
     </div>
   );
   if (authUser && !currentRole) return (
     <div className="auth-screen"><div className="auth-card">
-      <div className="brand-mark large"><ShieldCheck size={32}/></div><span className="eyebrow">ACCESS PENDING</span>
-      <h1>Your account is not yet on the team</h1><p>You are signed in as <strong>{authUser.email}</strong>, but this email does not have an active foundation role.</p>
-      <div className="auth-assurance"><Mail size={18}/><span>Your account is not yet assigned a workspace role. Please sign out and sign in again, or contact the foundation Owner.</span></div>
-      <button className="primary-btn auth-submit" onClick={claimWorkspaceOwner}>Claim workspace owner access</button>
+      <div className="brand-mark large"><ShieldCheck size={32}/></div>
+      <span className="eyebrow">SIGN-IN CHECK</span>
+      <h1>We couldn't open your workspace</h1>
+      <p>Your Google account is signed in, but the workspace access check did not complete.</p>
       {authError && <div className="error-banner">{authError}</div>}
-      <button className="outline-btn auth-submit" onClick={signOut}>Sign out</button>
+      <button className="outline-btn auth-submit" onClick={signOut}>Sign out and try again</button>
     </div></div>
   );
   return (
