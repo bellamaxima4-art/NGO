@@ -114,7 +114,34 @@ async function main(req:VercelRequest,res:VercelResponse){
  if(path==='/demo-seed'&&method==='POST'){
   if(!admin)return fail(res,403,'Administrator access is required.');
   const {count}=await client.from(table('beneficiary')).select('*',{count:'exact',head:true});if(count)return fail(res,409,'Demo data can only be loaded into an empty workspace.');
-  return fail(res,501,'Demo seed import is being prepared.');
+  const demo=[
+   {fullName:'DEMO · Amina Yusuf',gender:'Female',age:'72',phone:'08030000001',address:'Oke Ila, Ado-Ekiti',maritalStatus:'Widowed',livingAlone:'No',healthConditions:'Hypertension',livelihood:'Petty trading',needs:['Healthcare','Food supplies','Companionship / Visitation']},
+   {fullName:'DEMO · Samuel Adekunle',gender:'Male',age:'68',phone:'08030000002',address:'Basiri, Ado-Ekiti',maritalStatus:'Married',healthConditions:'Arthritis',livelihood:'Retired artisan',needs:['Healthcare','Shelter / Housing','Companionship / Visitation']},
+   {fullName:'DEMO · Grace Oladipo',gender:'Female',age:'54',phone:'08030000003',address:'Ijigbo, Ado-Ekiti',maritalStatus:'Single',livelihood:'Market vendor',needs:['Food supplies','Clothing','Financial assistance']},
+   {fullName:'DEMO · Peter Adebayo',gender:'Male',age:'61',phone:'08030000004',address:'Ajilosun, Ado-Ekiti',disability:'Mobility impairment',healthConditions:'Type 2 diabetes',needs:['Mobility aids','Healthcare','Hygiene items']},
+   {fullName:'DEMO · Esther Bamidele',gender:'Female',age:'79',phone:'08030000005',address:'Ereguru, Ado-Ekiti',livingAlone:'Yes',healthConditions:'Reduced vision and hypertension',needs:['Food supplies','Shelter / Housing','Healthcare','Hygiene items']},
+   {fullName:'DEMO · David Ojo',gender:'Male',age:'47',phone:'08030000006',address:'Atikankan, Ado-Ekiti',disability:'Visual impairment',livelihood:'Small-scale phone repairs',needs:['Mobility aids','Financial assistance','Clothing']},
+   {fullName:'DEMO · Fatima Bello',gender:'Female',age:'63',phone:'08030000007',address:'Odo Ado, Ado-Ekiti',livingAlone:'Yes',healthConditions:'Chronic back pain',needs:['Healthcare','Food supplies','Shelter / Housing']},
+   {fullName:'DEMO · Joseph Nwosu',gender:'Male',age:'58',phone:'08030000008',address:'Irona, Ado-Ekiti',disability:'Hearing impairment',needs:['Healthcare','Clothing','Financial assistance']},
+   {fullName:'DEMO · Beatrice Akinola',gender:'Female',age:'70',phone:'08030000009',address:'Ijero Road, Ado-Ekiti',livingAlone:'Yes',healthConditions:'Arthritis',needs:['Companionship / Visitation','Food supplies','Healthcare']},
+   {fullName:'DEMO · Michael Okafor',gender:'Male',age:'39',phone:'08030000010',address:'Ureje, Ado-Ekiti',disability:'Mobility impairment',needs:['Mobility aids','Financial assistance','Healthcare']}
+  ];
+  const people=demo.map((x:any)=>({...x,isDemo:true,createdAt:new Date().toISOString()}));
+  const {data:created,error:createError}=await client.from(table('beneficiary')).insert(people.map(data=>({data}))).select('id');
+  if(createError||!created)return fail(res,500,createError?.message||'Could not create demo profiles.');
+  const rows=[
+   [0,'Food supplies','1 food pack','2026-12-02','High'],[0,'Healthcare','Medication support','2026-11-15','High'],
+   [1,'Mobility aids','1 walking stick','2026-10-08','High'],[2,'Clothing','2 clothing packs','2026-12-01','Medium'],
+   [3,'Healthcare','Clinic transport support','2026-08-14','Medium'],[4,'Food supplies','1 food pack','2026-11-05','High'],
+   [4,'Hygiene items','1 hygiene kit','2026-07-19','Medium'],[5,'Mobility aids','Mobility assessment','2026-06-11','Medium'],
+   [6,'Food supplies','2 food packs','2026-12-03','High'],[7,'Clothing','1 clothing pack','2026-10-22','Low'],
+   [8,'Companionship / Visitation','Home welfare visit','2026-11-28','Medium'],[9,'Mobility aids','1 pair of crutches','2026-09-17','High'],
+   [9,'Financial assistance','Transport stipend','2026-12-01','Medium'],[7,'Healthcare','Hearing assessment','2026-08-06','Medium']
+  ];
+  const drows=rows.map((r:any)=>({data:{beneficiaryId:created[r[0]].id,beneficiaryName:people[r[0]].fullName,item:r[1],quantity:r[2],date:r[3],priority:r[4],distributedBy:'Demo Office Team',verifiedBy:'Demo Coordinator',remarks:'Fictional example record',isDemo:true}}));
+  const {data:dids,error:distError}=await client.from(table('distribution')).insert(drows).select('id');
+  if(distError||!dids)return fail(res,500,distError?.message||'Some demo distributions could not be saved.');
+  return send(res,201,{seeded:true,beneficiaries:created.length,distributions:dids.length});
  }
  return fail(res,404,'API route not found.');
 }
