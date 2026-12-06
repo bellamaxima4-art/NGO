@@ -225,7 +225,6 @@ function App() {
   const [authEmail, setAuthEmail] = useState('');
   const [authPassword, setAuthPassword] = useState('');
   const [authFullName, setAuthFullName] = useState('');
-  const [setupCode, setSetupCode] = useState('');
   const [googleAuthLoading, setGoogleAuthLoading] = useState(false);
   const [teamMembers, setTeamMembers] = useState<any[]>([]);
   const [approvalRequests, setApprovalRequests] = useState<any[]>([]);
@@ -382,7 +381,7 @@ function App() {
   async function claimWorkspaceOwner() {
     setAuthError('');
     try {
-      await api.post('/api/setup/claim', {code:setupCode});
+      await api.post('/api/setup/claim', {});
       const me=await api.get('/api/me'); setCurrentRole(me.data?.role || null);
       if(me.data?.role){setShowAccountProfile(true);await loadData();await loadTeam();}
     } catch(e:any){setAuthError(e?.response?.data?.error || e?.message || 'Workspace setup failed.');}
@@ -958,9 +957,8 @@ function App() {
     <div className="auth-screen"><div className="auth-card">
       <div className="brand-mark large"><ShieldCheck size={32}/></div><span className="eyebrow">ACCESS PENDING</span>
       <h1>Your account is not yet on the team</h1><p>You are signed in as <strong>{authUser.email}</strong>, but this email does not have an active foundation role.</p>
-      <div className="auth-assurance"><Mail size={18}/><span>Ask an administrator to invite this exact email address. If this is the first account for a new workspace, claim the owner role using the one-time setup code supplied with the deployment.</span></div>
-      <label className="field"><span>One-time owner setup code</span><input value={setupCode} onChange={e=>setSetupCode(e.target.value)} placeholder="Enter setup code"/></label>
-      <button className="primary-btn auth-submit" disabled={!setupCode.trim()} onClick={claimWorkspaceOwner}>Claim workspace owner access</button>
+      <div className="auth-assurance"><Mail size={18}/><span>If this is the first account for a new workspace, you can claim Owner access directly. After the workspace is claimed, new team members must be invited by an Owner or Administrator.</span></div>
+      <button className="primary-btn auth-submit" onClick={claimWorkspaceOwner}>Claim workspace owner access</button>
       {authError && <div className="error-banner">{authError}</div>}
       <button className="outline-btn auth-submit" onClick={signOut}>Sign out</button>
     </div></div>
