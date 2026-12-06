@@ -14,7 +14,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(500).json({ error: 'Owner setup is temporarily unavailable. Please contact support.' });
   }
 
-  const token = String(req.headers.authorization || '').replace(/^Bearer\\s+/i, '');
+  const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
   if (!token) return res.status(401).json({ error: 'Please sign in again.' });
 
   try {
