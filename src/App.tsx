@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { api, auth, invitesClient } from './lib/platform';
+import { api, auth } from './lib/platform';
 import {
   Activity,
   ArrowDownRight,
@@ -524,36 +524,11 @@ function App() {
       try {
         const user = await auth.getUser();
         if (!active) return;
-        const code = invitesClient.getPendingCode();
-        let invitedEmail = '';
-        if (code) {
-          setPendingInviteCode(code);
-          setAuthView(user ? 'join' : 'login');
-          try {
-            const invite = await api.get('/api/team/invites/' + encodeURIComponent(code));
-            invitedEmail = String(invite.data?.email || '').trim().toLowerCase();
-            if (active) setPendingInviteEmail(invitedEmail);
-          } catch (inviteLookupError: any) {
-            if (active) setAuthError(inviteLookupError?.response?.data?.error || 'Could not verify the invited email. Ask the administrator to resend this invitation.');
-          }
-        }
         if (!active) return;
-        // Never let the inviter's already-open session accept or appear as the invite recipient.
-        if (user && invitedEmail && String(user.email || '').trim().toLowerCase() !== invitedEmail) {
-          await auth.signOut();
-          if (!active) return;
-          sessionStorage.removeItem('foundation-profile-seen');
-          setAuthUser(null);
-          setCurrentRole(null);
-          setShowAccountProfile(false);
-          setAuthView('login');
-          setAuthError('This invitation was sent to ' + invitedEmail + '. The other account has been signed out. Continue with secure sign-in and choose “Use another account” to sign in as ' + invitedEmail + '.');
-          return;
-        }
+        // Open registration: authenticated users are enrolled by the API as Staff if they have no role.
         setAuthUser(user);
-        setShowAccountProfile(Boolean(user) && !code && !sessionStorage.getItem('foundation-profile-seen'));
+        setShowAccountProfile(Boolean(user) && !sessionStorage.getItem('foundation-profile-seen'));
         if (!user) return;
-        if (code) return;
         const me = await api.get('/api/me');
         if (!active) return;
         const role = me.data?.role || null; setCurrentRole(role);
