@@ -216,15 +216,8 @@ function App() {
   const [reportEmailMessage, setReportEmailMessage] = useState('');
   const [authLoading, setAuthLoading] = useState(true);
   const [authUser, setAuthUser] = useState<any>(null);
-  const [showAccountProfile, setShowAccountProfile] = useState(false);
   const [currentRole, setCurrentRole] = useState<string | null>(null);
-  const [authView, setAuthView] = useState<'login' | 'register' | 'join'>(() => window.location.hash.toLowerCase().includes('register') ? 'register' : 'login');
-  const [pendingInviteCode, setPendingInviteCode] = useState('');
-  const [pendingInviteEmail, setPendingInviteEmail] = useState('');
   const [authError, setAuthError] = useState('');
-  const [authEmail, setAuthEmail] = useState('');
-  const [authPassword, setAuthPassword] = useState('');
-  const [authFullName, setAuthFullName] = useState('');
   const [googleAuthLoading, setGoogleAuthLoading] = useState(false);
   const [teamMembers, setTeamMembers] = useState<any[]>([]);
   const [approvalRequests, setApprovalRequests] = useState<any[]>([]);
@@ -348,24 +341,6 @@ function App() {
     }
   }
 
-  async function beginSignIn(e?: React.FormEvent) {
-    e?.preventDefault();
-    setAuthError('');
-    try {
-      if (authView === 'register') {
-        await auth.signUp(authEmail.trim(), authPassword, authFullName.trim());
-        setAuthError('Registration submitted. If email confirmation is enabled, verify your email, then sign in.');
-      } else {
-        const result = await auth.signInWithPassword(authEmail.trim(), authPassword);
-        const user = result.user;
-        setAuthUser(user ? {userId:user.id,email:user.email,name:user.user_metadata?.full_name || user.email} : null);
-        const me = await api.get('/api/me');
-        const role = me.data?.role || null;
-        setCurrentRole(role);
-        if (role) { setShowAccountProfile(true); sessionStorage.removeItem('foundation-profile-seen'); await loadData(); if (['owner','admin'].includes(role)) await loadTeam(); }
-      }
-    } catch (e: any) { setAuthError(e?.response?.data?.error || e?.message || 'Authentication could not be completed. Please try again.'); }
-  }
   async function beginGoogleSignIn() {
     setAuthError('');
     setGoogleAuthLoading(true);
@@ -487,7 +462,6 @@ function App() {
         if (!active) return;
         // Open registration: authenticated users are enrolled by the API as Staff if they have no role.
         setAuthUser(user);
-        setShowAccountProfile(Boolean(user) && !sessionStorage.getItem('foundation-profile-seen'));
         if (!user) return;
         const me = await api.get('/api/me');
         if (!active) return;
@@ -942,15 +916,7 @@ function App() {
               <Bell size={18} />
               <i />
             </button>
-            <button
-              className="top-avatar account-profile-trigger"
-              type="button"
-              title="Open account profile"
-              aria-label="Open account profile and account actions"
-              onClick={() => { setMobileNav(false); setShowAccountProfile(true); }}
-            >
-              {(authUser.name || authUser.email || 'F').slice(0, 1).toUpperCase()}
-            </button>
+            <div className="top-avatar" aria-label="Signed-in account">{(authUser.name || authUser.email || 'F').slice(0, 1).toUpperCase()}</div>
           </div>
         </header>
         <div className="page-content">
