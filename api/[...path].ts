@@ -14,10 +14,19 @@ async function main(req:VercelRequest,res:VercelResponse){
  const client=sb(token);
  const {data:{user},error:authErr}=await client.auth.getUser();
  if(authErr||!user)return fail(res,401,'Your session has expired. Please sign in again.');
- const {data:member}=await client.from('foundation_team_members').select('*').eq('user_id',user.id).maybeSingle();
- const role=member?.role||null;
+ let {data:member}=await client.from('foundation_team_members').select('*').eq('user_id',user.id).maybeSingle();
+ let role=member?.role||null;
  const path='/'+(Array.isArray(req.query.path)?req.query.path.join('/') : String(req.query.path||''));
  const method=req.method||'GET'; const body=(req.body||{}) as any;
+ // Invitation-based onboarding is permanently disabled.
+ if(path==='/team/invite' || path==='/team/join' || path.startsWith('/team/invites/')) return fail(res,410,'Invitation-based access is disabled. Sign in or register to join as Staff.');
+ if(path==='/me' && !role) {
+  const {data:newRole,error:enrollError}=await client.rpc('self_register_staff');
+  if(enrollError) return fail(res,403,enrollError.message);
+  role=newRole||'staff';
+  const refreshed=await client.from('foundation_team_members').select('*').eq('user_id',user.id).maybeSingle();
+  member=refreshed.data;
+ }
  const admin=['owner','admin'].includes(role||'');
  const staff=['owner','admin','staff'].includes(role||'');
  const me={userId:user.id,email:user.email,name:user.user_metadata?.full_name||user.user_metadata?.name||user.email};
