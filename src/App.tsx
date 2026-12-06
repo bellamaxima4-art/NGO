@@ -222,6 +222,10 @@ function App() {
   const [pendingInviteCode, setPendingInviteCode] = useState('');
   const [pendingInviteEmail, setPendingInviteEmail] = useState('');
   const [authError, setAuthError] = useState('');
+  const [authEmail, setAuthEmail] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
+  const [authFullName, setAuthFullName] = useState('');
+  const [setupCode, setSetupCode] = useState('');
   const [teamMembers, setTeamMembers] = useState<any[]>([]);
   const [approvalRequests, setApprovalRequests] = useState<any[]>([]);
   const [approvalBusy, setApprovalBusy] = useState(false);
@@ -344,10 +348,31 @@ function App() {
     }
   }
 
-  async function beginSignIn() {
+  async function beginSignIn(e?: React.FormEvent) {
+    e?.preventDefault();
     setAuthError('');
-    try { await auth.signInWithRedirect(); }
-    catch (e: any) { setAuthError(e?.message || 'Sign-in could not start. Please try again.'); }
+    try {
+      if (authView === 'register') {
+        await auth.signUp(authEmail.trim(), authPassword, authFullName.trim());
+        setAuthError('Registration submitted. If email confirmation is enabled, verify your email, then sign in.');
+      } else {
+        const result = await auth.signInWithPassword(authEmail.trim(), authPassword);
+        const user = result.user;
+        setAuthUser(user ? {userId:user.id,email:user.email,name:user.user_metadata?.full_name || user.email} : null);
+        const me = await api.get('/api/me');
+        const role = me.data?.role || null;
+        setCurrentRole(role);
+        if (role) { setShowAccountProfile(true); sessionStorage.removeItem('foundation-profile-seen'); await loadData(); if (['owner','admin'].includes(role)) await loadTeam(); }
+      }
+    } catch (e: any) { setAuthError(e?.response?.data?.error || e?.message || 'Authentication could not be completed. Please try again.'); }
+  }
+  async function claimWorkspaceOwner() {
+    setAuthError('');
+    try {
+      await api.post('/api/setup/claim', {code:setupCode});
+      const me=await api.get('/api/me'); setCurrentRole(me.data?.role || null);
+      if(me.data?.role){setShowAccountProfile(true);await loadData();await loadTeam();}
+    } catch(e:any){setAuthError(e?.response?.data?.error || e?.message || 'Workspace setup failed.');}
   }
 
   async function signOut() {
@@ -865,8 +890,13 @@ function App() {
       <div className="auth-assurance"><ShieldCheck size={18}/><span>Protected workspace · Access by invitation only</span></div>
       {pendingInviteEmail && <div className="auth-assurance invite-recipient-callout"><Mail size={18}/><span>This invitation was sent to <strong>{pendingInviteEmail}</strong>. Sign in with this exact email address to activate access.</span></div>}
       {authError && <div className="error-banner">{authError}</div>}
-      <button className="primary-btn auth-submit" onClick={beginSignIn}>Continue with secure sign-in <ArrowUpRight size={17}/></button>
-      <p className="auth-switch">{authView === 'register' ? 'Already registered?' : 'New team member?'} <button onClick={() => { const next = authView === 'register' ? 'login' : 'register'; setAuthView(next); window.location.hash = '#' + next; }}>{authView === 'register' ? 'Sign in' : 'Register'}</button></p>
+      <form onSubmit={beginSignIn} className="auth-form">
+        {authView === 'register' && <label className="field"><span>Full name</span><input required autoComplete="name" value={authFullName} onChange={e=>setAuthFullName(e.target.value)} placeholder="Your full name"/></label>}
+        <label className="field"><span>Email address</span><input type="email" required autoComplete="email" value={authEmail} onChange={e=>setAuthEmail(e.target.value)} placeholder="name@example.com"/></label>
+        <label className="field"><span>Password</span><input type="password" required minLength={8} autoComplete={authView==='register'?'new-password':'current-password'} value={authPassword} onChange={e=>setAuthPassword(e.target.value)} placeholder="At least 8 characters"/></label>
+        <button className="primary-btn auth-submit" type="submit">{authView === 'register' ? 'Create account' : 'Sign in securely'} <ArrowUpRight size={17}/></button>
+      </form>
+      <p className="auth-switch">{authView === 'register' ? 'Already registered?' : 'New team member?'} <button onClick={() => { const next = authView === 'register' ? 'login' : 'register'; setAuthView(next); window.location.hash = '#' + next; setAuthError(''); }}>{authView === 'register' ? 'Sign in' : 'Register'}</button></p>
       <small className="auth-footnote">Use the same email address that received your team invitation. Your access level is assigned by a foundation administrator.</small>
     </div></div>
   );
@@ -910,7 +940,9 @@ function App() {
     <div className="auth-screen"><div className="auth-card">
       <div className="brand-mark large"><ShieldCheck size={32}/></div><span className="eyebrow">ACCESS PENDING</span>
       <h1>Your account is not yet on the team</h1><p>You are signed in as <strong>{authUser.email}</strong>, but this email does not have an active foundation role.</p>
-      <div className="auth-assurance"><Mail size={18}/><span>Ask an administrator to invite this exact email address. Then reopen the invitation email and accept it.</span></div>
+      <div className="auth-assurance"><Mail size={18}/><span>Ask an administrator to invite this exact email address. If this is the first account for a new workspace, claim the owner role using the one-time setup code supplied with the deployment.</span></div>
+      <label className="field"><span>One-time owner setup code</span><input value={setupCode} onChange={e=>setSetupCode(e.target.value)} placeholder="Enter setup code"/></label>
+      <button className="primary-btn auth-submit" disabled={!setupCode.trim()} onClick={claimWorkspaceOwner}>Claim workspace owner access</button>
       {authError && <div className="error-banner">{authError}</div>}
       <button className="outline-btn auth-submit" onClick={signOut}>Sign out</button>
     </div></div>
