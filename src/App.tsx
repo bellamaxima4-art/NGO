@@ -427,37 +427,6 @@ function App() {
     }
   }
 
-  async function inviteTeamMember(e: React.FormEvent) {
-    e.preventDefault();
-    setTeamBusy(true); setInviteMessage('');
-    try {
-      const result = await api.post('/api/team/invite', { email: inviteEmail.trim(), role: inviteRole });
-      setInviteMessage(result.data?.emailed ? 'Invitation sent to ' + result.data.email + '. They must sign in with that email and accept the invitation to activate access.' : 'Invitation created. Share this join link with ' + result.data.email + ': ' + (result.data.joinUrl || ''));
-      setInviteEmail(''); await loadTeam();
-    } catch (e: any) { setInviteMessage(e?.response?.data?.error || 'Unable to send the invitation.'); }
-    finally { setTeamBusy(false); }
-  }
-
-  async function acceptTeamInvite() {
-    setTeamBusy(true); setAuthError('');
-    try {
-      await api.post('/api/team/join', { code: pendingInviteCode });
-      invitesClient.clearPendingCode(); setPendingInviteCode('');
-      const me = await api.get('/api/me'); setCurrentRole(me.data?.role || null); setAuthView('login');
-      if (me.data?.role) { setShowAccountProfile(true); sessionStorage.removeItem('foundation-profile-seen'); await loadData(); if (['owner','admin'].includes(me.data.role)) await loadTeam(); }
-    } catch (e: any) {
-      const inviteError = String(e?.response?.data?.error || e?.message || '');
-      if (inviteError.includes('invite_not_allowed')) {
-        // Keep the pending invite code, but clear the wrong account so the recipient can sign in.
-        await signOut();
-        setAuthError('This invitation belongs to a different email address. You have been signed out. Sign in with the email address that received the invitation. If your provider remembers the previous account, choose “Use another account”. Your invitation is saved and will reopen automatically.');
-      } else {
-        setAuthError(inviteError || 'This invitation could not be accepted. Please try again or contact the administrator.');
-      }
-    }
-    finally { setTeamBusy(false); }
-  }
-
   async function emailReport(recipients: string[]) {
     if (!recipients.length) { setReportEmailMessage('Select at least one team member first.'); return; }
     setSendingReport(true); setReportEmailMessage('');
@@ -890,17 +859,6 @@ function App() {
       </form>
       <p className="auth-switch">{authView === 'register' ? 'Already registered?' : 'New team member?'} <button onClick={() => { const next = authView === 'register' ? 'login' : 'register'; setAuthView(next); window.location.hash = '#' + next; setAuthError(''); }}>{authView === 'register' ? 'Sign in' : 'Register'}</button></p>
       <small className="auth-footnote">You can register with email or Google. New accounts are automatically assigned Staff access; only the Owner can promote team members.</small>
-    </div></div>
-  );
-  if (authUser && pendingInviteCode) return (
-    <div className="auth-screen"><div className="auth-card">
-      <div className="brand-mark large"><UserRoundPlus size={32}/></div><span className="eyebrow">TEAM INVITATION</span>
-      <h1>Join the foundation team</h1>
-      <p>This invitation was sent to <strong>{pendingInviteEmail || authUser.email}</strong>.</p>
-      <div className="auth-assurance invite-recipient-callout"><Mail size={18}/><span>Signed in as <strong>{authUser.email}</strong>. Access will be assigned to this account only after the email matches the invitation.</span></div>
-      {authError && <div className="error-banner">{authError}</div>}
-      <button className="primary-btn auth-submit" disabled={teamBusy} onClick={acceptTeamInvite}>{teamBusy ? 'Activating access…' : 'Accept invitation and continue'}</button>
-      <button className="text-action auth-signout" onClick={signOut}>Sign out and use another email</button>
     </div></div>
   );
   if (authUser && currentRole && showAccountProfile) return (
