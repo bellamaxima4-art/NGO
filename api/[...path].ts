@@ -16,7 +16,11 @@ async function main(req:VercelRequest,res:VercelResponse){
  if(authErr||!user)return fail(res,401,'Your session has expired. Please sign in again.');
  let {data:member}=await client.from('foundation_team_members').select('*').eq('user_id',user.id).maybeSingle();
  let role=member?.role||null;
- const path='/'+(Array.isArray(req.query.path)?req.query.path.join('/') : String(req.query.path||''));
+ const queryPath=Array.isArray(req.query.path)?req.query.path.join('/'):String(req.query.path||'');
+ const requestPath=new URL(req.url||'/',`https://${req.headers.host||'localhost'}`).pathname;
+ const rawPath=queryPath||requestPath.replace(/^\\/api(?=\\/)/,'');
+ const normalizedPath=rawPath.replace(/^\\/+|\\/+$/g,'').replace(/^api\\//,'');
+ const path='/'+normalizedPath;
  const method=req.method||'GET'; const body=(req.body||{}) as any;
  // Invitation-based onboarding is permanently disabled.
  if(path==='/team/invite' || path==='/team/join' || path.startsWith('/team/invites/')) return fail(res,410,'Invitation-based access is disabled. Sign in or register to join as Staff.');
