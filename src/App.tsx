@@ -214,6 +214,9 @@ function App() {
   const [seedingDemo, setSeedingDemo] = useState(false);
   const [sendingReport, setSendingReport] = useState(false);
   const [reportEmailMessage, setReportEmailMessage] = useState('');
+  const [adminMode, setAdminMode] = useState(() => window.location.hash === '#admin');
+  const [publicSummary, setPublicSummary] = useState<any>(null);
+  const [publicLoading, setPublicLoading] = useState(true);
   const [authLoading, setAuthLoading] = useState(true);
   const [authUser, setAuthUser] = useState<any>(null);
   const [currentRole, setCurrentRole] = useState<string | null>(null);
@@ -345,7 +348,7 @@ function App() {
     setAuthError('');
     setGoogleAuthLoading(true);
     try {
-      const redirectTo = window.location.origin + window.location.pathname + window.location.search;
+      const redirectTo = window.location.origin + window.location.pathname + window.location.search + '#admin';
       await auth.signInWithGoogle(redirectTo);
     } catch (e: any) {
       setAuthError(e?.message || 'Google sign-in could not start. Please try again.');
@@ -357,6 +360,7 @@ function App() {
     sessionStorage.removeItem('foundation-profile-seen');
     await auth.signOut();
     setAuthUser(null); setCurrentRole(null); setBeneficiaries([]); setDistributions([]); setTeamMembers([]);
+    setAdminMode(false);
     window.location.hash = '#overview';
   }
 
@@ -455,6 +459,7 @@ function App() {
 
   useEffect(() => {
     let active = true;
+    if (!adminMode) { setAuthLoading(false); return () => { active = false; }; }
     (async () => {
       try {
         const user = await auth.getUser();
@@ -471,7 +476,18 @@ function App() {
       finally { if (active) setAuthLoading(false); }
     })();
     return () => { active = false; };
-  }, []);
+  }, [adminMode]);
+
+  useEffect(() => {
+    let active = true;
+    if (adminMode) return () => { active = false; };
+    setPublicLoading(true);
+    api.get('/api/public-dashboard')
+      .then(result => { if (active) setPublicSummary(result.data); })
+      .catch(() => { if (active) setPublicSummary(null); })
+      .finally(() => { if (active) setPublicLoading(false); });
+    return () => { active = false; };
+  }, [adminMode]);
 
   useEffect(() => {
     if (authUser && currentRole && (page === 'Team access' || page === 'Reports')) loadTeam();
@@ -798,6 +814,65 @@ function App() {
       </div>
     );
   }
+
+  if (!adminMode) return (
+    <div className="public-dashboard">
+      <style>{`
+        .public-dashboard{min-height:100vh;background:linear-gradient(135deg,#f2f4eb 0%,#e8eee3 100%);padding:48px 22px;color:#26382f;font-family:inherit}
+        .public-wrap{max-width:1080px;margin:0 auto}
+        .public-brand{display:flex;align-items:center;gap:14px;margin-bottom:42px}
+        .public-mark{width:54px;height:54px;border-radius:18px;background:linear-gradient(145deg,#79a77c,#345b43);color:white;display:grid;place-items:center;box-shadow:0 8px 22px #345b4328}
+        .public-brand strong{display:block;letter-spacing:.12em;font-size:13px}
+        .public-brand small{display:block;color:#718074;letter-spacing:.14em;font-size:10px;margin-top:4px}
+        .public-hero{background:#fffef9;border:1px solid #e1e4d8;border-radius:28px;padding:38px;box-shadow:0 18px 50px #2b3c2910}
+        .public-kicker{font-size:11px;letter-spacing:.18em;font-weight:800;color:#6c896d}
+        .public-hero h1{font-size:clamp(30px,5vw,48px);line-height:1.08;margin:12px 0;color:#24372e}
+        .public-hero p{color:#68766b;max-width:650px;line-height:1.7;margin:0}
+        .public-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:24px}
+        .public-stat{background:#fffef9;border:1px solid #e1e4d8;border-radius:20px;padding:22px}
+        .public-stat span{font-size:12px;color:#718074;display:block}
+        .public-stat strong{font-size:32px;display:block;margin-top:12px;color:#294333}
+        .public-lower{display:grid;grid-template-columns:1.3fr 1fr;gap:16px;margin-top:16px}
+        .public-panel{background:#fffef9;border:1px solid #e1e4d8;border-radius:20px;padding:24px}
+        .public-panel h2{font-size:17px;margin:0 0 16px}
+        .public-need{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid #edf0e8;color:#5c6d60;font-size:13px}
+        .public-note{background:#f1f5ed;border-radius:14px;padding:16px;color:#5d705f;font-size:13px;line-height:1.65}
+        .public-footer{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:24px 4px;color:#778478;font-size:12px}
+        .public-admin{border:0;background:transparent;color:#58765c;text-decoration:underline;cursor:pointer;font:inherit}
+        @media(max-width:760px){.public-dashboard{padding:24px 14px}.public-hero{padding:26px 22px}.public-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.public-lower{grid-template-columns:1fr}.public-stat strong{font-size:28px}}
+      `}</style>
+      <div className="public-wrap">
+        <div className="public-brand">
+          <div className="public-mark"><HeartHandshake size={28}/></div>
+          <div><strong>TIMI PRECIOUS FOUNDATION</strong><small>FOUNDATION HUB · ADO EKITI, NIGERIA</small></div>
+        </div>
+        <section className="public-hero">
+          <div className="public-kicker">FOUNDATION AT A GLANCE</div>
+          <h1>Care, dignity and support for our community.</h1>
+          <p>Welcome to the Timi Precious Foundation public dashboard. This page shares high-level programme impact while keeping beneficiary identities and private records protected.</p>
+        </section>
+        {publicLoading ? <div className="public-panel" style={{marginTop:18}}>Loading foundation impact summary…</div> : publicSummary ? <>
+          <div className="public-stats">
+            <div className="public-stat"><span>Registered beneficiaries</span><strong>{Number(publicSummary.totalBeneficiaries||0).toLocaleString()}</strong></div>
+            <div className="public-stat"><span>Total distributions</span><strong>{Number(publicSummary.totalDistributions||0).toLocaleString()}</strong></div>
+            <div className="public-stat"><span>Distributions this month</span><strong>{Number(publicSummary.distributionsThisMonth||0).toLocaleString()}</strong></div>
+            <div className="public-stat"><span>Support needs identified</span><strong>{Number(publicSummary.totalNeedsIdentified||0).toLocaleString()}</strong></div>
+          </div>
+          <div className="public-lower">
+            <section className="public-panel">
+              <h2>Areas of support</h2>
+              {(Array.isArray(publicSummary.needs)?publicSummary.needs:[]).length ? publicSummary.needs.map((item:any)=><div className="public-need" key={item.name}><span>{item.name}</span><strong>{Number(item.count||0).toLocaleString()}</strong></div>) : <div className="public-note">Support category summaries will appear here as programme records are added.</div>}
+            </section>
+            <section className="public-panel">
+              <h2>Privacy and protection</h2>
+              <div className="public-note"><ShieldCheck size={18} style={{verticalAlign:'middle',marginRight:7}}/> This public view contains summary figures only. It does not display names, contact details, bank information, health information, beneficiary profiles or internal approval records. Editing and management tools remain restricted.</div>
+            </section>
+          </div>
+        </> : <div className="public-panel" style={{marginTop:18}}>The public impact summary is temporarily unavailable. Please refresh this page later.</div>}
+        <footer className="public-footer"><span>© {new Date().getFullYear()} Timi Precious Foundation</span><button className="public-admin" onClick={()=>{setAdminMode(true);window.location.hash='#admin';}}>Administrator sign-in</button></footer>
+      </div>
+    </div>
+  );
 
   if (authLoading || (authUser && currentRole && loading)) return (
     <div className="loading-screen"><div className="brand-mark"><HeartHandshake size={27} /></div><span>Preparing your secure foundation workspace…</span></div>
