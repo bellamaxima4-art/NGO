@@ -357,7 +357,7 @@ function App() {
     sessionStorage.removeItem('foundation-profile-seen');
     await auth.signOut();
     setAuthUser(null); setCurrentRole(null); setBeneficiaries([]); setDistributions([]); setTeamMembers([]);
-    setAuthView('login'); window.location.hash = '#login';
+    window.location.hash = '#overview';
   }
 
   async function saveTeamMemberRole() {
