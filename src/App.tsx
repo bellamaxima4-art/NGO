@@ -226,6 +226,7 @@ function App() {
   const [authPassword, setAuthPassword] = useState('');
   const [authFullName, setAuthFullName] = useState('');
   const [setupCode, setSetupCode] = useState('');
+  const [googleAuthLoading, setGoogleAuthLoading] = useState(false);
   const [teamMembers, setTeamMembers] = useState<any[]>([]);
   const [approvalRequests, setApprovalRequests] = useState<any[]>([]);
   const [approvalBusy, setApprovalBusy] = useState(false);
@@ -366,6 +367,18 @@ function App() {
       }
     } catch (e: any) { setAuthError(e?.response?.data?.error || e?.message || 'Authentication could not be completed. Please try again.'); }
   }
+  async function beginGoogleSignIn() {
+    setAuthError('');
+    setGoogleAuthLoading(true);
+    try {
+      const redirectTo = window.location.origin + window.location.pathname + window.location.search;
+      await auth.signInWithGoogle(redirectTo);
+    } catch (e: any) {
+      setAuthError(e?.message || 'Google sign-in could not start. Please try again.');
+      setGoogleAuthLoading(false);
+    }
+  }
+
   async function claimWorkspaceOwner() {
     setAuthError('');
     try {
@@ -890,6 +903,11 @@ function App() {
       <div className="auth-assurance"><ShieldCheck size={18}/><span>Protected workspace · Access by invitation only</span></div>
       {pendingInviteEmail && <div className="auth-assurance invite-recipient-callout"><Mail size={18}/><span>This invitation was sent to <strong>{pendingInviteEmail}</strong>. Sign in with this exact email address to activate access.</span></div>}
       {authError && <div className="error-banner">{authError}</div>}
+      <button type="button" className="google-auth-btn" onClick={beginGoogleSignIn} disabled={googleAuthLoading}>
+        <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.46 13.72 17.74 9.5 24 9.5Z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.76 7.18l7.73 6C44.42 37.9 46.98 31.8 46.98 24.55Z"/><path fill="#FBBC05" d="M10.53 28.59A14.4 14.4 0 0 1 9.75 24c0-1.59.27-3.13.76-4.59l-7.98-6.19A23.9 23.9 0 0 0 0 24c0 3.87.93 7.53 2.56 10.78l7.97-6.19Z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.9-5.8l-7.73-6c-2.14 1.44-4.88 2.3-8.17 2.3-6.26 0-11.54-4.22-13.46-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48Z"/></svg>
+        {googleAuthLoading ? 'Connecting to Google…' : 'Continue with Google'}
+      </button>
+      <div className="auth-divider"><span>OR CONTINUE WITH EMAIL</span></div>
       <form onSubmit={beginSignIn} className="auth-form">
         {authView === 'register' && <label className="field"><span>Full name</span><input required autoComplete="name" value={authFullName} onChange={e=>setAuthFullName(e.target.value)} placeholder="Your full name"/></label>}
         <label className="field"><span>Email address</span><input type="email" required autoComplete="email" value={authEmail} onChange={e=>setAuthEmail(e.target.value)} placeholder="name@example.com"/></label>
@@ -897,7 +915,7 @@ function App() {
         <button className="primary-btn auth-submit" type="submit">{authView === 'register' ? 'Create account' : 'Sign in securely'} <ArrowUpRight size={17}/></button>
       </form>
       <p className="auth-switch">{authView === 'register' ? 'Already registered?' : 'New team member?'} <button onClick={() => { const next = authView === 'register' ? 'login' : 'register'; setAuthView(next); window.location.hash = '#' + next; setAuthError(''); }}>{authView === 'register' ? 'Sign in' : 'Register'}</button></p>
-      <small className="auth-footnote">Use the same email address that received your team invitation. Your access level is assigned by a foundation administrator.</small>
+      <small className="auth-footnote">You can sign in or register with Google. New Google accounts are created automatically; workspace access still requires an invitation or the initial owner setup.</small>
     </div></div>
   );
   if (authUser && pendingInviteCode) return (
