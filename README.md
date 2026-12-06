@@ -1,17 +1,30 @@
 # Timi Precious Foundation Hub
 
-Source export from AppDeploy project `timi-precious-foundation-hub-zrpua4` (snapshot `1796562612278`).
+Independent Vite + React application hosted on Vercel, using Supabase for authentication, PostgreSQL data, and private beneficiary-photo storage.
 
-## Project contents
-- `src/`: React application and styles
-- `backend/`: API routes and realtime handlers
-- Root files: Vite, TypeScript, Tailwind, PostCSS and app configuration
-- `tests/tests.json`: application workflow test definitions
+## Services
+- **Frontend:** Vite / React
+- **Hosting and API:** Vercel
+- **Authentication, database and storage:** Supabase
+- **Data protection:** PostgreSQL Row Level Security and role-aware server API
 
-## Runtime notes
-This project was exported from AppDeploy. The frontend imports `@appdeploy/client` and the backend imports `@appdeploy/sdk`; those are platform-provided runtime packages and are not included in this source export. The backend also relies on AppDeploy-managed authentication, roles, database, storage and email services.
+## Local development
+1. Install Node.js 22 or later.
+2. Run `npm install`.
+3. Configure `.env.local` with:
+   - `VITE_SUPABASE_URL`
+   - `VITE_SUPABASE_ANON_KEY`
+   - `SUPABASE_URL`
+   - `SUPABASE_ANON_KEY`
+4. Run `npm run dev`.
 
-The source files alone do not include live database records, uploaded beneficiary photos, deployment secrets, or AppDeploy-managed authentication/team data. Those need a separate migration before running the project on another hosting provider.
+The publishable/anon key is safe for browser use only because all exposed tables and the photo bucket are protected by RLS. Never put a Supabase service-role or secret key in frontend code.
 
-## Local frontend build
-Install dependencies available in your target runtime, then run `npm install` and `npm run dev`. A complete independent deployment requires replacing the AppDeploy client/SDK integrations with equivalent authentication, database, file storage and email services.
+## First workspace setup
+Create the first account through the app's Register screen, verify the email if confirmation is enabled, and sign in. On the access-pending screen, enter the one-time owner setup code supplied by the workspace administrator/deployment operator. This code can be used only once. After the first owner is created, all other accounts must be invited by an owner or administrator.
+
+## Current migration notes
+- The original AppDeploy app remains separate and has not been deleted.
+- The Supabase schema starts empty; beneficiary and distribution records have not yet been imported from the AppDeploy database.
+- Email report delivery needs a transactional email provider and API key before it can be enabled.
+- Existing dashboard, beneficiary, distribution, needs assessment, team, approval, filtering, CSV/PDF and report views are retained in the React frontend.
